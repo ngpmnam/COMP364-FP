@@ -1,0 +1,129 @@
+"""
+COMP364 Final Project: Decision Tree vs. Neural Network
+Authorship: Nam Nguyen
+AI use: Initial version of this script generated with Claude (Anthropic).
+        Then, Nam reviewed, used Claude and Codex for modifications to polish
+        the experimental design, and ran the experiments.
+
+Dataset: UCI Adult (income >50K), fetched from OpenML. Mixed numeric and
+categorical features, ~49k rows.
+"""
+# Import libraries
+import time
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, FunctionTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.neural_network import MLPClassifier
+from sklearn.metrics import accuracy_score, f1_score
+
+# Set random seed for reproducibility
+SEED = 0
+
+# Preparing the dataset
+X, y = fetch_openml("adult", version=2, as_frame=True, return_X_y=True)
+
+# Drop columns that may not be useful for prediction:
+# "fnlwgt" is a weighting factor for survey sampling
+# "education" is redundant since "education-num" already captures education level numerially.
+X = X.drop(columns=["fnlwgt", "education"])
+
+num = X.select_dtypes("number").columns
+cat = X.select_dtypes(exclude="number").columns
+X = X.astype({c: object for c in cat})  # Cast categorical columns to object type for consistency
+
+# Log-transform skewed numeric columns: capital-gain and capital-loss.
+skew = ["capital-gain", "capital-loss"]
+num = [c for c in num if c not in skew]
+
+prep = ColumnTransformer([
+    ("num", Pipeline([("imp", SimpleImputer()), ("sc", StandardScaler())]), num),
+    ("skew", Pipeline([("log", FunctionTransformer(np.log1p)), ("sc", StandardScaler())]), skew),
+    ("cat", Pipeline([("imp", SimpleImputer(strategy="constant", fill_value="Missing")),    # Fill missing values with "Missing"
+                      ("oh", OneHotEncoder(handle_unknown="ignore"))]), cat),
+])
+
+# Creating labels
+y = (y == ">50K").astype(int)
+
+# Splitting datatset into training and test sets, and applying preprocessing
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=SEED)
+Xtr = prep.fit_transform(X_tr)
+Xte = prep.transform(X_te)
+
+# Inspect the dataset
+print("Dataset shape:", X.shape)
+print("\nFirst five rows:")
+print(X.head().to_string())
+
+print("\nColumn types:")
+print(X.dtypes)
+
+print("\nMissing values per column:")
+print(X.isna().sum())
+
+print("\nIncome counts:")
+print(y.value_counts())
+
+print("\nIncome proportions:")
+print(y.value_counts(normalize=True).round(3))
+
+print("\nNumeric column summary:")
+print(X.describe().T)
+
+print("\nCategorical column summary:")
+print(X.describe(include="object").T)
+
+# END OF FP1
+
+def evaluate(model, n=None):
+    """Train on the first n training rows; return test acc, test F1, train seconds."""
+    n = n or Xtr.shape[0]
+    t = time.time()
+    model.fit(Xtr[:n], y_tr.iloc[:n])
+    secs = time.time() - t
+    p = model.predict(Xte)
+    return accuracy_score(y_te, p), f1_score(y_te, p), secs
+
+
+# Experiment 1: Capacity Sweep
+depths = [1, 2, 3, 5, 8, 12, 20, None]
+widths = [2, 4, 8, 16, 32, 64, 128]
+dt_rows = [(d, *evaluate(DecisionTreeClassifier(max_depth=d, random_state=SEED))) for d in depths]
+nn_rows = [(w, *evaluate(MLPClassifier((w,), max_iter=200, early_stopping=True, random_state=SEED)))
+           for w in widths]
+cols = ["param", "acc", "f1", "train_s"]
+dt_df = pd.DataFrame(dt_rows, columns=cols)
+nn_df = pd.DataFrame(nn_rows, columns=cols)
+print("Decision tree (param = max_depth)\n", dt_df, "\n")
+print("MLP (param = hidden units)\n", nn_df, "\n")
+
+# Experiment 2: Learning Curves
+best_d = depths[int(dt_df["acc"].idxmax())]  # may be None (unlimited depth)
+best_w = widths[int(nn_df["acc"].idxmax())]
+sizes = [250, 500, 1000, 2500, 5000, 10000, Xtr.shape[0]]
+lc = []
+for n in sizes:
+    a_dt = evaluate(DecisionTreeClassifier(max_depth=best_d, random_state=SEED), n)[0]
+    a_nn = evaluate(MLPClassifier((best_w,), max_iter=200, early_stopping=True, random_state=SEED), n)[0]
+    lc.append((n, a_dt, a_nn))
+lc = pd.DataFrame(lc, columns=["n_train", "tree_acc", "mlp_acc"])
+print(lc)
+
+# Plots
+fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+ax[0].plot(dt_df.index, dt_df["acc"], "o-", label="Tree")
+ax[0].set_xticks(dt_df.index, [str(d) for d in depths])
+ax[0].set_xlabel("max_depth"); ax[0].set_ylabel("Test accuracy"); ax[0].set_title("Tree capacity")
+ax[1].plot(lc["n_train"], lc["tree_acc"], "o-", label=f"Tree (depth {best_d})")
+ax[1].plot(lc["n_train"], lc["mlp_acc"], "s-", label=f"MLP ({best_w} units)")
+ax[1].set_xscale("log"); ax[1].set_xlabel("Training set size"); ax[1].set_title("Learning curves")
+ax[1].legend()
+plt.tight_layout()
+plt.savefig("results.png", dpi=150)
