@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.datasets import fetch_openml
+from sklearn.dummy import DummyClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
@@ -31,14 +32,14 @@ X, y = fetch_openml("adult", version=2, as_frame=True, return_X_y=True)
 
 # Drop columns that may not be useful for prediction:
 # "fnlwgt" is a weighting factor for survey sampling
-# "education" is redundant since "education-num" already captures education level numerially.
+# "education" is redundant since "education-num" already captures education level numerially
 X = X.drop(columns=["fnlwgt", "education"])
 
 num = X.select_dtypes("number").columns
 cat = X.select_dtypes(exclude="number").columns
 X = X.astype({c: object for c in cat})  # Cast categorical columns to object type for consistency
 
-# Log-transform skewed numeric columns: capital-gain and capital-loss.
+# Log-transform skewed numeric columns: capital-gain and capital-loss
 skew = ["capital-gain", "capital-loss"]
 num = [c for c in num if c not in skew]
 
@@ -61,33 +62,33 @@ Xtr = prep.fit_transform(X_tr)
 Xte = prep.transform(X_te)
 
 # Splitting training set into training and validation sets 
-# to prevent data leakage during hyperaparameter tuning.
+# to prevent data leakage during hyperaparameter tuning
 X_fit, X_val, y_fit, y_val = train_test_split(
     Xtr, y_tr, test_size=0.2, stratify=y_tr, random_state=SEED)
 
 
-# Inspect the dataset
-print("Dataset shape:", X.shape)
-print("\nFirst five rows:")
-print(X.head().to_string())
+# Inspect the dataset - Commentted out to avoid cluttering terminal output - Uncomment if needed
+# print("Dataset shape:", X.shape)
+# print("\nFirst five rows:")
+# print(X.head().to_string())
 
-print("\nColumn types:")
-print(X.dtypes)
+# print("\nColumn types:")
+# print(X.dtypes)
 
-print("\nMissing values per column:")
-print(X.isna().sum())
+# print("\nMissing values per column:")
+# print(X.isna().sum())
 
-print("\nIncome counts:")
-print(y.value_counts())
+# print("\nIncome counts:")
+# print(y.value_counts())
 
-print("\nIncome proportions:")
-print(y.value_counts(normalize=True).round(3))
+# print("\nIncome proportions:")
+# print(y.value_counts(normalize=True).round(3))
 
-print("\nNumeric column summary:")
-print(X.describe().T)
+# print("\nNumeric column summary:")
+# print(X.describe().T)
 
-print("\nCategorical column summary:")
-print(X.describe(include="object").T)
+# print("\nCategorical column summary:")
+# print(X.describe(include="object").T)
 
 ################ END OF FP1 ################
 
@@ -106,6 +107,12 @@ def evaluate(model, n=None, X_val=X_val, y_val=y_val):
 
 
 # Experiment 1: Capacity Sweep (scored on the validation set)
+
+# Majority-class baseline (predicts the most frequent class for every row)
+baseline = evaluate(DummyClassifier(strategy="most_frequent"))
+print("Majority-class baseline:", {k: round(v, 4) for k, v in baseline.items()})
+
+# Experiment with different hyperparameters for Decision Tree and MLP
 depths = [1, 2, 3, 5, 8, 12, 20, None]  # From 1 to unlimited depth (None) for Decision Tree
 widths = [2, 4, 8, 16, 32, 64, 128]     # From 2 to 128 hidden units for MLP
 seeds = [0, 1, 2, 3, 4]                 # Test different seeds for MLP to account for randomness in weight initialization
