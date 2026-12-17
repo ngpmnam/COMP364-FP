@@ -54,8 +54,17 @@ y = (y == ">50K").astype(int)
 
 # Splitting datatset into training and test sets, and applying preprocessing
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=SEED)
+
+# Fit and transform the training set, then only use the learned transformations
+# to transform the test set, avoiding data leakage
 Xtr = prep.fit_transform(X_tr)
 Xte = prep.transform(X_te)
+
+# Splitting training set into training and validation sets 
+# to prevent data leakage during hyperaparameter tuning.
+X_fit, X_val, y_fit, y_val = train_test_split(
+    Xtr, y_tr, test_size=0.2, stratify=y_tr, random_state=SEED)
+
 
 # Inspect the dataset
 print("Dataset shape:", X.shape)
