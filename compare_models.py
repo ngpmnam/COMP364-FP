@@ -3,7 +3,7 @@ COMP364 Final Project: Decision Tree vs. Neural Network
 Authorship: Nam Nguyen
 AI use: Initial version of this script generated with Claude (Anthropic).
         Then, Nam reviewed, used Claude and Codex for modifications to polish
-        the experimental design, and ran the experiments.
+        the experimental design, documented the code, and ran the experiments.
 
 Dataset: UCI Adult (income >50K), fetched from OpenML. Mixed numeric and
 categorical features, ~49k rows.
@@ -91,14 +91,18 @@ print(X.describe(include="object").T)
 
 # END OF FP1
 
-def evaluate(model, n=None):
-    """Train on the first n training rows; return test acc, test F1, train seconds."""
-    n = n or Xtr.shape[0]
-    t = time.time()
-    model.fit(Xtr[:n], y_tr.iloc[:n])
-    secs = time.time() - t
-    p = model.predict(Xte)
-    return accuracy_score(y_te, p), f1_score(y_te, p), secs
+# Define the evaluation function
+def evaluate(model, n=None, X_val=X_val, y_val=y_val):
+    """Fit on the first n rows of the fit set; score on train subset and validation set."""
+    n = n or X_fit.shape[0]
+    t = time.perf_counter()
+    model.fit(X_fit[:n], y_fit.iloc[:n])
+    secs = time.perf_counter() - t
+    p_tr, p_val = model.predict(X_fit[:n]), model.predict(X_val)
+    return dict(train_acc=accuracy_score(y_fit.iloc[:n], p_tr),
+                val_acc=accuracy_score(y_val, p_val),
+                f1=f1_score(y_val, p_val),
+                train_s=secs)
 
 
 # Experiment 1: Capacity Sweep
