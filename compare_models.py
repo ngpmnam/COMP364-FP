@@ -89,7 +89,7 @@ print(X.describe().T)
 print("\nCategorical column summary:")
 print(X.describe(include="object").T)
 
-# END OF FP1
+################ END OF FP1 ################
 
 # Define the evaluation function
 def evaluate(model, n=None, X_val=X_val, y_val=y_val):
@@ -105,17 +105,31 @@ def evaluate(model, n=None, X_val=X_val, y_val=y_val):
                 train_s=secs)
 
 
-# Experiment 1: Capacity Sweep
-depths = [1, 2, 3, 5, 8, 12, 20, None]
-widths = [2, 4, 8, 16, 32, 64, 128]
-dt_rows = [(d, *evaluate(DecisionTreeClassifier(max_depth=d, random_state=SEED))) for d in depths]
-nn_rows = [(w, *evaluate(MLPClassifier((w,), max_iter=200, early_stopping=True, random_state=SEED)))
-           for w in widths]
-cols = ["param", "acc", "f1", "train_s"]
-dt_df = pd.DataFrame(dt_rows, columns=cols)
-nn_df = pd.DataFrame(nn_rows, columns=cols)
-print("Decision tree (param = max_depth)\n", dt_df, "\n")
-print("MLP (param = hidden units)\n", nn_df, "\n")
+# Experiment 1: Capacity Sweep (scored on the validation set)
+depths = [1, 2, 3, 5, 8, 12, 20, None]  # From 1 to unlimited depth (None) for Decision Tree
+widths = [2, 4, 8, 16, 32, 64, 128]     # From 2 to 128 hidden units for MLP
+seeds = [0, 1, 2, 3, 4]                 # Test different seeds for MLP to account for randomness in weight initialization
+
+dt_df = pd.DataFrame([{"param": d, **evaluate(DecisionTreeClassifier(max_depth=d, random_state=SEED))}
+                      for d in depths])
+
+nn_runs = pd.DataFrame([{"param": w, "seed": s,
+                         **evaluate(MLPClassifier((w,), max_iter=200, early_stopping=True, random_state=s))}
+                        for w in widths for s in seeds])
+
+# We need to account for MLP randomness in weight initialization,
+# so we report the mean and standard deviation
+nn_df = nn_runs.drop(columns="seed").groupby("param").agg(["mean", "std"])
+
+print("Decision tree (param = max_depth)\n", dt_df.round(4), "\n")
+print("MLP (param = hidden units; mean/std over 5 seeds)\n", nn_df.round(4), "\n")
+
+# Best settings by validation accuracy
+best_d = depths[int(dt_df["val_acc"].idxmax())]
+best_w = nn_df[("val_acc", "mean")].idxmax()
+print("Best tree depth:", best_d, "| Best MLP width:", best_w)
+
+################ END OF FP2 ################
 
 # Experiment 2: Learning Curves
 best_d = depths[int(dt_df["acc"].idxmax())]  # may be None (unlimited depth)
