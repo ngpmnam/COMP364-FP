@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.datasets import fetch_openml
+from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
@@ -22,7 +23,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler, FunctionTransfo
 from sklearn.impute import SimpleImputer
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.neural_network import MLPClassifier
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 
 # Set random seed for reproducibility
 SEED = 0
@@ -53,18 +54,18 @@ prep = ColumnTransformer([
 # Creating labels
 y = (y == ">50K").astype(int)
 
-# Splitting datatset into training and test sets, and applying preprocessing
+# Splitting datatset into training and test sets
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=SEED)
 
 # Fit and transform the training set, then only use the learned transformations
 # to transform the test set, avoiding data leakage
-Xtr = prep.fit_transform(X_tr)
-Xte = prep.transform(X_te)
+X_fit_raw, X_val_raw, y_fit, y_val = train_test_split(
+    X_tr, y_tr, test_size=0.2, stratify=y_tr, random_state=SEED)
 
-# Splitting training set into training and validation sets 
-# to prevent data leakage during hyperaparameter tuning
-X_fit, X_val, y_fit, y_val = train_test_split(
-    Xtr, y_tr, test_size=0.2, stratify=y_tr, random_state=SEED)
+# Fit preprocessing on the fit set only, then apply the learned transformations
+# to the validation set, so no validation information leaks into preprocessing
+X_fit = prep.fit_transform(X_fit_raw)
+X_val = prep.transform(X_val_raw)
 
 
 # Inspect the dataset - Commentted out to avoid cluttering terminal output - Uncomment if needed
@@ -183,4 +184,29 @@ for metric, a, title in [("f1", ax[0], "Validation F1 (main metric)"),
     a.set_xscale("log"); a.set_xlabel("Training set size"); a.set_title(title); a.legend()
 plt.tight_layout()
 plt.savefig("learning_curves.png", dpi=150)
+
+# Final evaluation: reuse the preprocessing fit on the fit set
+Xtr = prep.transform(X_tr)     # all 39,073 training rows (fit + validation)
+Xte = prep.transform(X_te)
+
+# Evaluation on the test set
+def test_scores(model):
+    t = time.perf_counter()
+    model.fit(Xtr, y_tr)
+    secs = time.perf_counter() - t
+    p = model.predict(Xte)
+    return dict(f1=f1_score(y_te, p), acc=accuracy_score(y_te, p),
+                precision=precision_score(y_te, p, zero_division=0),
+                recall=recall_score(y_te, p), train_s=secs)
+
+res = [{"model": "baseline", **test_scores(DummyClassifier(strategy="most_frequent"))},
+       {"model": "tree", **test_scores(DecisionTreeClassifier(max_depth=best_d, random_state=SEED))}]
+res += [{"model": "mlp", "seed": s,
+         **test_scores(MLPClassifier((best_w,), max_iter=200, early_stopping=True, random_state=s))}
+        for s in seeds]
+
+final = pd.DataFrame(res).drop(columns="seed").groupby("model").agg(["mean", "std"])
+print(final.round(4))
+
+# Move plt.show() to the end so it doesn't block the script output
 plt.show()
