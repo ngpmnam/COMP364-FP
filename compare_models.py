@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.datasets import fetch_openml
-from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
@@ -33,7 +32,7 @@ X, y = fetch_openml("adult", version=2, as_frame=True, return_X_y=True)
 
 # Drop columns that may not be useful for prediction:
 # "fnlwgt" is a weighting factor for survey sampling
-# "education" is redundant since "education-num" already captures education level numerially
+# "education" is redundant since "education-num" already captures education level numerically
 X = X.drop(columns=["fnlwgt", "education"])
 
 num = X.select_dtypes("number").columns
@@ -54,11 +53,11 @@ prep = ColumnTransformer([
 # Creating labels
 y = (y == ">50K").astype(int)
 
-# Splitting datatset into training and test sets
+# Splitting dataset into training and test sets
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=SEED)
 
-# Fit and transform the training set, then only use the learned transformations
-# to transform the test set, avoiding data leakage
+# Split the training portion into fit and validation sets;
+# validation is used only to choose hyperparameters
 X_fit_raw, X_val_raw, y_fit, y_val = train_test_split(
     X_tr, y_tr, test_size=0.2, stratify=y_tr, random_state=SEED)
 
@@ -68,7 +67,7 @@ X_fit = prep.fit_transform(X_fit_raw)
 X_val = prep.transform(X_val_raw)
 
 
-# Inspect the dataset - Commentted out to avoid cluttering terminal output - Uncomment if needed
+# Inspect the dataset - Commented out to avoid cluttering terminal output - Uncomment if needed
 # print("Dataset shape:", X.shape)
 # print("\nFirst five rows:")
 # print(X.head().to_string())
