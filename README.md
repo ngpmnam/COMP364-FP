@@ -24,8 +24,7 @@ categorical features), where the task is to predict whether annual income for ea
 1. A decision tree with varying depths {1, 2, 3, 5, 8, 12, 20, unlimited}
 2. A single-hidden-layer MLP with varying widths {2, 4, 8, 16, 32, 64, 128}. A special note on the MLP model is that its results are averaged over 5 random seeds to combat the randomness of the weight initialization process.
 
-**EXPERIMENT WITH PRELIMINARY RESULTS:** Capacity sweep (scored on the
-validation set):
+**EXPERIMENT WITH PRELIMINARY RESULTS:** For FP2, I conducted a capacity sweep, scored on the validation set.
 - **Baseline:** A majority-class classifier (`DummyClassifier`) reaches 0.761 accuracy with F1 = 0, 
   so models must beat 0.761 accuracy to be useful. The depth-1 tree matches this baseline, as well.
 - **Decision tree:** Validation accuracy peaks at depth 12 (0.856, F1 0.657).
