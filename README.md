@@ -53,13 +53,14 @@ categorical features), where the task is to predict whether annual income for ea
 presentation slides (`slides.pdf`).
 
 **Changes since FP2.**
-- **MLP:** I extended the MLP width grid to {2, ..., 512}. Validation F1 plateaus from 128
-  units onward, so 128 units was used for the remaining experiments.
-- **Primary metric for model selection:** Hyperparameters are selected by validation F1 (the main metric, given the ~24%
-  positive class). Thus, the selected models are: depth-12 tree and width-128 MLP.
-- **Learning curves experiment:** I completed the learning curves (training sizes 250 to ~31k) for the selected
-  tree and MLP. The MLP was ahead on F1 from ~2,500 rows, while the tree overtook it on accuracy at the full training set.
-- **Final test:**
+- **MLP:** I extended the width grid from 2 to 512 units. Validation F1 peaks at 256 units and plateaus at 512, so 256 was used 
+  for the rest of the experiment.
+- **Model selection:** I used validation F1 as my primary metric, as the positive class is about 24%. The selected models are  the
+  depth-12 tree and 256-unit MLP.
+- **Learning curves:** I completed the learning curves (training sizes 250 to ~31k) for the selected tree and MLP. The tree led in
+  F1 at the smallest sizes, while the MLP moved ahead from 2,500 rows. At the full training size, the tree had slightly higher accuracy.
+- **Final test:** I found that the MLP had higher F1 (0.676 vs. 0.661) and recall (0.629 vs. 0.583), while the tree had slightly
+  higher accuracy (0.857 vs. 0.856) and precision (0.765 vs. 0.732).
 
 **Reproducing the results.** Run `python compare_models.py` (requires `scikit-learn`, `pandas`, `numpy`, `matplotlib`). The script downloads the Adult dataset from OpenML, runs all experiments with `SEED = 0`, and saves `capacity_sweep.png` and `learning_curves.png`.
 
