@@ -47,4 +47,20 @@ categorical features), where the task is to predict whether annual income for ea
 3. Extend the MLP width grid beyond 128, since the best width sits at the edge.
 
 **TIMELINE:** I plan to finish the rest of the experiments, the written report, and the presentation slides before Friday, 12/18. 
+
 ## FP3
+**FINAL SUBMISSION:** This repository contains the source code (`compare_models.py`), the written report (`report.pdf`), and the
+presentation slides (`slides.pdf`).
+
+**Changes since FP2.**
+- **MLP:** I extended the MLP width grid to {2, ..., 512}. Validation F1 plateaus from 128
+  units onward, so 128 units was used for the remaining experiments.
+- **Primary metric for model selection:** Hyperparameters are selected by validation F1 (the main metric, given the ~24%
+  positive class). Thus, the selected models are: depth-12 tree and width-128 MLP.
+- **Learning curves experiment:** I completed the learning curves (training sizes 250 to ~31k) for the selected
+  tree and MLP. The MLP was ahead on F1 from ~2,500 rows, while the tree overtook it on accuracy at the full training set.
+- **Final test:**
+
+**Reproducing the results.** Run `python compare_models.py` (requires `scikit-learn`, `pandas`, `numpy`, `matplotlib`). The script downloads the Adult dataset from OpenML, runs all experiments with `SEED = 0`, and saves `capacity_sweep.png` and `learning_curves.png`.
+
+**AI use.** The code was drafted with Claude and revised using Claude and Codex; details are in the header comment of the script and in the "Contributions of Team Members" section of the report.

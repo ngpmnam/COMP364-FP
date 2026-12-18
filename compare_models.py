@@ -113,9 +113,9 @@ baseline = evaluate(DummyClassifier(strategy="most_frequent"))
 print("Majority-class baseline:", {k: round(v, 4) for k, v in baseline.items()})
 
 # Experiment with different hyperparameters for Decision Tree and MLP
-depths = [1, 2, 3, 5, 8, 12, 20, None]  # From 1 to unlimited depth (None) for Decision Tree
-widths = [2, 4, 8, 16, 32, 64, 128]     # From 2 to 128 hidden units for MLP
-seeds = [0, 1, 2, 3, 4]                 # Test different seeds for MLP to account for randomness in weight initialization
+depths = [1, 2, 3, 5, 8, 12, 20, None]              # From 1 to unlimited depth (None) for Decision Tree
+widths = [2, 4, 8, 16, 32, 64, 128, 256, 512]       # From 2 to 512 (FP3 update from 128) hidden units for MLP
+seeds = [0, 1, 2, 3, 4]                             # Test different seeds for MLP to account for randomness in weight initialization
 
 dt_df = pd.DataFrame([{"param": d, **evaluate(DecisionTreeClassifier(max_depth=d, random_state=SEED))}
                       for d in depths])
@@ -131,33 +131,56 @@ nn_df = nn_runs.drop(columns="seed").groupby("param").agg(["mean", "std"])
 print("Decision tree (param = max_depth)\n", dt_df.round(4), "\n")
 print("MLP (param = hidden units; mean/std over 5 seeds)\n", nn_df.round(4), "\n")
 
-# Best settings by validation accuracy
-best_d = depths[int(dt_df["val_acc"].idxmax())]
-best_w = nn_df[("val_acc", "mean")].idxmax()
+# Best settings by validation f1 score
+best_d = depths[int(dt_df["f1"].idxmax())]
+best_w = nn_df[("f1", "mean")].idxmax()
 print("Best tree depth:", best_d, "| Best MLP width:", best_w)
 
 ################ END OF FP2 ################
 
 # Experiment 2: Learning Curves
-best_d = depths[int(dt_df["acc"].idxmax())]  # may be None (unlimited depth)
-best_w = widths[int(nn_df["acc"].idxmax())]
-sizes = [250, 500, 1000, 2500, 5000, 10000, Xtr.shape[0]]
-lc = []
-for n in sizes:
-    a_dt = evaluate(DecisionTreeClassifier(max_depth=best_d, random_state=SEED), n)[0]
-    a_nn = evaluate(MLPClassifier((best_w,), max_iter=200, early_stopping=True, random_state=SEED), n)[0]
-    lc.append((n, a_dt, a_nn))
-lc = pd.DataFrame(lc, columns=["n_train", "tree_acc", "mlp_acc"])
-print(lc)
+sizes = [250, 500, 1000, 2500, 5000, 10000, X_fit.shape[0]]
+lc_seeds = [0, 1, 2]
 
-# Plots
-fig, ax = plt.subplots(1, 2, figsize=(10, 4))
-ax[0].plot(dt_df.index, dt_df["acc"], "o-", label="Tree")
-ax[0].set_xticks(dt_df.index, [str(d) for d in depths])
-ax[0].set_xlabel("max_depth"); ax[0].set_ylabel("Test accuracy"); ax[0].set_title("Tree capacity")
-ax[1].plot(lc["n_train"], lc["tree_acc"], "o-", label=f"Tree (depth {best_d})")
-ax[1].plot(lc["n_train"], lc["mlp_acc"], "s-", label=f"MLP ({best_w} units)")
-ax[1].set_xscale("log"); ax[1].set_xlabel("Training set size"); ax[1].set_title("Learning curves")
-ax[1].legend()
+rows = []
+for n in sizes:
+    rows.append({"n_train": n, "model": "tree", "seed": np.nan,
+                 **evaluate(DecisionTreeClassifier(max_depth=best_d, random_state=SEED), n)})
+    for s in lc_seeds:
+        rows.append({"n_train": n, "model": "mlp", "seed": s,
+                     **evaluate(MLPClassifier((best_w,), max_iter=200, early_stopping=True, random_state=s), n)})
+
+lc = (pd.DataFrame(rows).drop(columns="seed")
+        .groupby(["n_train", "model"]).mean().reset_index())
+piv = lc.pivot(index="n_train", columns="model", values=["train_acc", "val_acc", "f1"])
+print(piv.round(4))
+
+# Plot 1: capacity sweep (train vs. validation accuracy and validation F1)
+fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+x = range(len(depths))
+ax[0].plot(x, dt_df["train_acc"], "o--", label="Train accuracy")
+ax[0].plot(x, dt_df["val_acc"], "o-", label="Validation accuracy")
+ax[0].plot(x, dt_df["f1"], "o-", label="Validation F1")
+ax[0].set_xticks(list(x), [str(d) for d in depths])
+ax[0].set_xlabel("max_depth (None = unlimited)"); ax[0].set_title("Decision tree capacity"); ax[0].legend()
+
+for col, label, style in [("train_acc", "Train accuracy", "--"),
+                          ("val_acc", "Validation accuracy", "-"),
+                          ("f1", "Validation F1", "-")]:
+    ax[1].errorbar(nn_df.index, nn_df[(col, "mean")], yerr=nn_df[(col, "std")],
+                   fmt="o" + style, capsize=3, label=label)
+ax[1].set_xscale("log", base=2)
+ax[1].set_xlabel("Hidden units"); ax[1].set_title("MLP capacity (mean ± std, 5 seeds)"); ax[1].legend()
 plt.tight_layout()
-plt.savefig("results.png", dpi=150)
+plt.savefig("capacity_sweep.png", dpi=150)
+
+# Plot 2: learning curves (F1 is the main metric)
+fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+for metric, a, title in [("f1", ax[0], "Validation F1 (main metric)"),
+                         ("val_acc", ax[1], "Validation accuracy")]:
+    a.plot(piv.index, piv[metric]["tree"], "o-", label=f"Tree (depth {best_d})")
+    a.plot(piv.index, piv[metric]["mlp"], "s-", label=f"MLP ({best_w} units)")
+    a.set_xscale("log"); a.set_xlabel("Training set size"); a.set_title(title); a.legend()
+plt.tight_layout()
+plt.savefig("learning_curves.png", dpi=150)
+plt.show()
