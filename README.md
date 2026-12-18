@@ -49,7 +49,7 @@ categorical features), where the task is to predict whether annual income for ea
 **TIMELINE:** I plan to finish the rest of the experiments, the written report, and the presentation slides before Friday, 12/18. 
 
 ## FP3
-**FINAL SUBMISSION:** This repository contains the source code [compare_models.py](./compare_models.py), the written report [Written Report.pdf](./Written%20Report.pdf), and the presentation slides (`slides.pdf`).
+**FINAL SUBMISSION:** This repository contains the [source code](./compare_models.py), the [written report](./Written%20Report.pdf), and the [presentation slides](./Presentation%20Slides.pptx).
 
 **Changes since FP2.**
 - **MLP:** I extended the width grid from 2 to 512 units. Validation F1 peaks at 256 units and plateaus at 512, so 256 was used 
